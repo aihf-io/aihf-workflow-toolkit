@@ -41,10 +41,26 @@ sdk.auth.createMagicLink(options: {
   expiresInMinutes?: number;    // Optional expiry (reserved for future use)
   metadata?: Record<string, any>;       // Optional metadata (reserved for future use)
   queryParams?: Record<string, string>; // Query params forwarded to the step
+  direct?: boolean;             // See "Email links vs. in-app redirects" below
 }): Promise<string | null>
 ```
 
 Returns a magic link URI (e.g., `/magic?token=...`) or `null` if creation failed.
+
+#### Email links vs. in-app redirects (`direct`)
+
+When a magic link is opened, the platform serves a **"Continue to sign in" interstitial** and only
+consumes the single-use token when the user clicks it. This protects links sent by **email**: mail
+security scanners (Gmail's "verifying link", Microsoft Safe Links, Proofpoint, Mimecast) pre-fetch
+URLs to vet them, which would otherwise **burn the one-time token before the user ever clicks**. The
+interstitial survives that — scanners fetch the page but don't press the button.
+
+- **Email / shared links → leave `direct` unset (default).** Keep the interstitial so the token
+  can't be burned in transit.
+- **Trusted in-app redirects → set `direct: true`.** If your code does a server-side redirect
+  straight into the magic link as part of a flow the user is already in (e.g. an onboarding/signup
+  hop), the interstitial is just friction. `direct: true` emits `/magic?direct&…` and signs the user
+  in immediately. Only use it for links the user never leaves the app to receive.
 
 ---
 

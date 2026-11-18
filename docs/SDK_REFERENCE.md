@@ -653,9 +653,16 @@ const magicLink = await sdk.auth.createMagicLink({
   expiresInMinutes: 60,                          // optional
   metadata: { source: 'signup' },                 // optional
   queryParams: { returnTo: '/dashboard' },        // optional
-  alias: 'onboarding'                             // optional — apply an Entity Alias reuse policy
+  alias: 'onboarding',                            // optional — apply an Entity Alias reuse policy
+  direct: false                                   // optional — see note below (default false)
 });
 // Returns: string | null (the magic link URL)
+//
+// `direct`: leave FALSE for links you EMAIL — the platform serves a "Continue to sign in"
+// interstitial so mail scanners (Gmail verify-link, Safe Links, Proofpoint, Mimecast) can't
+// pre-fetch and burn the single-use token. Set TRUE only for a trusted IN-APP server redirect
+// (e.g. an onboarding hop) where the user is already in the app and the interstitial is just
+// friction — it signs them in immediately.
 
 // Send via email
 await sdk.emails.send({

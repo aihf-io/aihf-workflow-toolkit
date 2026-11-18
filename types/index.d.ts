@@ -474,6 +474,13 @@ declare module '@aihf/platform-sdk' {
       queryParams?: Record<string, string>;
       /** Optional Entity Alias name — applies that alias's magic-link reuse policy. */
       alias?: string;
+      /**
+       * `true` ONLY for a trusted IN-APP redirect (a server-side 302 within a flow, e.g. signup).
+       * Skips the scanner-safe "Continue to sign in" interstitial so the hop is seamless. Leave
+       * unset/false for links delivered by EMAIL (default) so link scanners can't burn the
+       * single-use token before the user clicks.
+       */
+      direct?: boolean;
     }): Promise<string | null>;
 
     /** Create or update an Entity Alias on the caller's own entity. `magicReuse` defaults to 1 (max 5). */
