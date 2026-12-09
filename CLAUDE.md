@@ -156,6 +156,7 @@ infrastructure. Your only deployment action is uploading the ZIP to admin.aihf.i
 | `sdk.workflows` | Workflow config + version helpers (`getWorkflowConfigHelper`) |
 | `sdk.scanning` | Content-safety / injection scanning of untrusted input |
 | `sdk.ai` | Inline near-real-time Claude inference (`complete`/`rewrite`/`moderate`); tenant BYOK key |
+| `sdk.webhooks` | Validate inbound-webhook payloads in webhook-triggered steps (`verifyHmac`); Stripe via `sdk.billing.verifyStripeSignature` |
 
 Full reference: [SDK Reference](./docs/SDK_REFERENCE.md)
 
@@ -187,3 +188,4 @@ These are enforced by `aihf validate` and the platform at runtime:
 - [SPA Patterns](./docs/SPA_PATTERNS.md) — landing-page SPA (atomic `workflow-entry` steps) + workflow-UI SPA (multiple sub-routes)
 - [Authentication](./docs/AUTHENTICATION.md)
 - [Payments](./docs/PAYMENTS.md)
+- [Webhooks](./docs/WEBHOOKS.md) — trigger a workflow step from an inbound HTTP POST (`spec.services.webhook`)

@@ -138,6 +138,39 @@ spec:
 | `cost_limits.alertAt` | number | Yes | Cost alert threshold |
 | `features` | string[] | No | AIHF platform features to enable |
 
+#### Spec: Services → Inbound Webhooks
+
+Declare inbound webhook triggers to turn an external HTTP POST into a workflow step execution — the
+synchronous, developer-validated webhook construct. Full guide: [Webhooks](./WEBHOOKS.md).
+
+```yaml
+spec:
+  services:
+    webhook:
+      triggers:
+        - id: "stripe"                        # → public URL: POST /webhooks/o/{orgId}/stripe
+          entry_step: "receive-stripe-event"  # a workflow-entry step to run (make it condition-less)
+          service_account: "sa_payments"      # workflow-bound, least-privilege identity to run as
+          content_types: ["application/json"]
+          max_body_bytes: 262144              # optional, default 256KB
+          ip_allowlist: []                    # optional source-IP CIDR allowlist
+          require_gate_secret: false          # optional outer platform HMAC pre-gate
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `triggers[].id` | string | Yes | URL segment; the webhook is `POST /webhooks/o/{orgId}/{id}` |
+| `triggers[].entry_step` | string | Yes | `id` of a `workflow-entry` step to execute (keep it condition-less — see Webhooks) |
+| `triggers[].service_account` | string | Yes | Username of a workflow-bound, least-privilege entity the trigger runs as |
+| `triggers[].content_types` | string[] | No | Allowed `Content-Type` values (default `application/json`) |
+| `triggers[].max_body_bytes` | number | No | Platform body-size cap (default 262144 / 256KB) |
+| `triggers[].ip_allowlist` | string[] | No | Source-IP CIDR allowlist (e.g. a provider's published ranges) |
+| `triggers[].require_gate_secret` | boolean | No | If true, the platform also verifies an outer HMAC before invoking the step |
+
+> The platform pre-gates every request (registration, size, content-type, optional IP allowlist, replay)
+> BEFORE any workflow code runs. Your step handler OWNS payload validation — use
+> `sdk.billing.verifyStripeSignature` or `sdk.webhooks.verifyHmac`. See [Webhooks](./WEBHOOKS.md).
+
 ### Spec: Groups
 
 Define authorization groups for step permissions. Each group has an `id`, `name`, `description`, `domain`, `role_match`, and `type`:

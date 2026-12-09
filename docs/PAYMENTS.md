@@ -21,7 +21,7 @@ The AIHF.io Platform provides seamless Stripe integration through the `sdk.billi
 
 ## BillingManager API
 
-The `BillingManager` class provides four methods:
+The `BillingManager` class provides these methods:
 
 ```typescript
 class BillingManager {
@@ -41,6 +41,15 @@ class BillingManager {
 
   /** List available subscription plans */
   listPlans(): Promise<AIHFSubscriptionPlan[]>;
+
+  /** Verify a Stripe webhook signature → parsed, verified StripeEvent (throws on failure).
+   *  Use inside a webhook-triggered step when you want to handle the event yourself. */
+  verifyStripeSignature(payload: string, signature: string): Promise<StripeEvent>;
+
+  /** Turnkey: verify + dedup + update AIHF subscription records + write through to the payer
+   *  entity, all server-side. Returns the HTTP status to relay to Stripe. Requires the
+   *  `payment.webhook.ingest` capability. See "Webhook-driven subscription state" below. */
+  ingestStripeEvent(payload: string, signature: string): Promise<StripeWebhookIngestResult>;
 }
 ```
 
@@ -561,10 +570,68 @@ steps:
 
 ---
 
+## Webhook-driven subscription state
+
+Checkout and the customer portal start a change; **Stripe webhooks are the source of truth** that tells
+you a subscription was created, renewed, or cancelled. On AIHF, receive them as a workflow step via the
+inbound-webhook trigger (see the [Webhooks guide](./WEBHOOKS.md)):
+
+1. Declare a `stripe` webhook trigger in `workflow.yaml` (`spec.services.webhook`) pointing at a
+   condition-less `workflow-entry` step.
+2. Point your Stripe webhook endpoint at `https://<app-domain>/webhooks/o/{orgId}/stripe`.
+3. In the step handler, verify and act — returning `2xx` to ack, `4xx` for a bad signature, `5xx` to let
+   Stripe retry:
+
+```typescript
+const { _webhook } = JSON.parse(sanitisedInput || '{}');
+const rawBody = decodeB64(_webhook.bodyB64);           // exact bytes Stripe signed
+const sig = _webhook.headers['stripe-signature'] || '';
+
+let event;
+try {
+  event = await sdk.billing.verifyStripeSignature(rawBody, sig);   // throws on bad/old signature
+} catch {
+  return new Response('bad signature', { status: 400 });           // 4xx → Stripe won't retry
+}
+
+switch (event.type) {
+  case 'checkout.session.completed':
+  case 'customer.subscription.updated':
+  case 'invoice.paid':
+    // ...update your local subscription state (idempotently — dedup on event.id)...
+    break;
+}
+return new Response(JSON.stringify({ received: true }), { status: 200 });
+```
+
+### Let AIHF do the record-keeping (turnkey)
+
+If you want AIHF to manage subscription state for you, call `sdk.billing.ingestStripeEvent` instead of
+verifying and dispatching by hand. It verifies the signature, dedups on `event.id`, updates the AIHF
+subscription records, and writes through to the payer entity's `payment_info` / `active_subscription` —
+all server-side — then returns the HTTP status to relay to Stripe:
+
+```typescript
+const { _webhook } = JSON.parse(sanitisedInput || '{}');
+const rawBody = decodeB64(_webhook.bodyB64);
+const r = await sdk.billing.ingestStripeEvent(rawBody, _webhook.headers['stripe-signature'] || '');
+return new Response(JSON.stringify({ received: r.handled }), { status: r.status });
+```
+
+This is exactly what the built-in `aihf-payments` house workflow does. It requires the
+`payment.webhook.ingest` capability on the step's service account. Use `verifyStripeSignature` (above)
+instead when you need custom handling.
+
+See [Webhooks](./WEBHOOKS.md) for the full request shape (`_webhook`), the response/retry contract, the
+service-account setup, and the generic `sdk.webhooks.verifyHmac` for non-Stripe providers.
+
+---
+
 ## Best Practices
 
 1. **Always verify payments server-side**: Never trust client-side payment confirmation
-2. **Handle webhook events**: Stripe webhooks notify you of subscription changes
+2. **Handle webhook events**: Receive Stripe webhooks as a workflow step and verify the signature with
+   `sdk.billing.verifyStripeSignature` — see [Webhook-driven subscription state](#webhook-driven-subscription-state)
 3. **Provide clear pricing**: Display prices in local currency with tax information
 4. **Offer trial periods**: Let users try before they buy
 5. **Make cancellation easy**: Use Stripe Customer Portal for transparency

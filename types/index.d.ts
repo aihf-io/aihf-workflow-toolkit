@@ -32,6 +32,7 @@ declare module '@aihf/platform-sdk' {
     readonly notifications: NotificationManager;
     readonly scanning: ScanningManager;
     readonly ai: AIManager;
+    readonly webhooks: WebhookManager;
 
     /** Get the current entity from session */
     getSelfEntity(): Promise<AIHFEntity>;
@@ -307,6 +308,15 @@ declare module '@aihf/platform-sdk' {
     templateData?: Record<string, any>;
     attachments?: EmailAttachment[];
     metadata?: Record<string, string>;
+    /**
+     * Deliver in the background. **Defaults to true** — email almost never needs to block a response,
+     * so the provider send is deferred off the response path and the call returns `{ success: true }`
+     * once accepted. Validation, rate-limit and content-scan checks still run inline (and can still
+     * fail fast); a later provider failure is logged, not returned. Set `background: false` for a rare
+     * synchronous, delivery-confirmed send. Effective only inside a workflow step handler (where an
+     * execution context exists); otherwise it sends synchronously as normal.
+     */
+    background?: boolean;
   }
 
   export interface EmailAttachment {
@@ -631,6 +641,36 @@ declare module '@aihf/platform-sdk' {
     updated_at: number;
   }
 
+  /**
+   * A verified Stripe webhook event, returned by `sdk.billing.verifyStripeSignature()`.
+   * Shape mirrors Stripe's Event object; `data.object` varies by `type`.
+   */
+  export interface StripeEvent {
+    id: string;                   // evt_xxxxx
+    object: 'event';
+    type: string;                 // e.g. 'customer.subscription.created'
+    data: {
+      object: any;                // the event payload (subscription, invoice, checkout session, …)
+      previous_attributes?: Record<string, any>;
+    };
+    created: number;
+    livemode: boolean;
+    api_version: string;
+  }
+
+  /**
+   * Result of `sdk.billing.ingestStripeEvent()`. `status` is the HTTP status to relay to Stripe:
+   * 200 = acknowledged (processed / duplicate / benign-unhandled); 4xx = bad signature (no retry).
+   * Transient failures throw instead of returning, so the step yields 5xx and Stripe retries.
+   */
+  export interface StripeWebhookIngestResult {
+    status: number;      // 200 | 4xx
+    handled: boolean;    // a dispatch handler acted on the event
+    duplicate: boolean;  // event.id was already processed (idempotent no-op)
+    type: string;        // event.type ('' if verification failed)
+    eventId: string;     // event.id ('' if verification failed)
+  }
+
   export class BillingManager {
     /** Create a Stripe checkout session for subscription */
     createCheckoutSession(options: {
@@ -648,6 +688,61 @@ declare module '@aihf/platform-sdk' {
 
     /** List available subscription plans */
     listPlans(): Promise<AIHFSubscriptionPlan[]>;
+
+    /**
+     * Verify a Stripe webhook signature against this tenant's stored webhook secret, returning the
+     * parsed, verified event. Use inside a webhook-triggered workflow step (see WEBHOOKS.md) to OWN
+     * your validation. Throws on any failure (bad/old/missing signature) — return a 4xx in response.
+     *
+     * @param payload   the exact raw request body Stripe signed (see `_webhook.bodyB64` in WEBHOOKS.md)
+     * @param signature the `stripe-signature` request header
+     *
+     * @example
+     * const event = await sdk.billing.verifyStripeSignature(rawBody, sig);
+     * if (event.type === 'checkout.session.completed') { ... }
+     */
+    verifyStripeSignature(payload: string, signature: string): Promise<StripeEvent>;
+
+    /**
+     * Ingest a raw Stripe webhook end-to-end: verify signature → dedup on event.id → update AIHF
+     * subscription records → write through to the payer entity's payment_info / active_subscription,
+     * all server-side. The house `aihf-payments` workflow calls this so its handler is a thin relay.
+     * Returns the HTTP status to relay to Stripe (200 ack / 4xx bad-signature); transient failures
+     * throw → return 5xx so Stripe retries. Requires the `payment.webhook.ingest` capability.
+     *
+     * @param payload   the exact raw request body Stripe signed (see `_webhook.bodyB64` in WEBHOOKS.md)
+     * @param signature the `stripe-signature` request header
+     *
+     * @example
+     * const r = await sdk.billing.ingestStripeEvent(rawBody, sig);
+     * return new Response(JSON.stringify({ received: r.handled }), { status: r.status });
+     */
+    ingestStripeEvent(payload: string, signature: string): Promise<StripeWebhookIngestResult>;
+  }
+
+  // ============================================================================
+  // WEBHOOK MANAGER
+  // ============================================================================
+
+  /**
+   * Validation primitives for inbound-webhook-triggered workflow steps.
+   *
+   * When a workflow declares an inbound webhook trigger (workflow.yaml → `spec.services.webhook`),
+   * the AIHF platform pre-gates each request (size / content-type / optional IP allowlist / replay)
+   * and then runs the declared entry step. Your step handler OWNS cryptographic/payload validation;
+   * this manager supplies the crypto so you don't reimplement it. (Stripe has its own helper on
+   * `sdk.billing.verifyStripeSignature`.) See WEBHOOKS.md.
+   */
+  export class WebhookManager {
+    /**
+     * Verify an HMAC-SHA256 signature (hex) over the raw body against a named per-tenant secret
+     * (stored by an admin under the given name). Returns true iff valid. Missing secret → false.
+     *
+     * @example
+     * const ok = await sdk.webhooks.verifyHmac(rawBody, headers['x-slack-signature'], 'slack');
+     * if (!ok) return new Response('bad signature', { status: 401 });
+     */
+    verifyHmac(payload: string, signature: string, secretName: string): Promise<boolean>;
   }
 
   // ============================================================================

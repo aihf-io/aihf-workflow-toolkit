@@ -351,6 +351,10 @@ sdk.files.getMetadata(filePath)          // Get file metadata
 // Payments (Stripe)
 sdk.billing.createCheckoutSession(options)
 sdk.billing.getSubscription(entityId)
+sdk.billing.verifyStripeSignature(rawBody, sig)   // verify a Stripe webhook (in a webhook-triggered step)
+
+// Inbound webhooks (triggering a workflow step — see docs/WEBHOOKS.md)
+sdk.webhooks.verifyHmac(rawBody, sig, secretName) // verify a generic HMAC webhook (e.g. Slack)
 
 // Authentication
 sdk.auth.createMagicLink({ entityId, workflowName, workflowVersion, stepId })

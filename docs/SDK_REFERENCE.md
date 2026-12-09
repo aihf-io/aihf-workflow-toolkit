@@ -46,6 +46,7 @@ const self = await sdk.getSelfEntity();
 | `sdk.containers` | Sandboxed container environments (Jupyter, Python, Node.js) |
 | `sdk.notifications` | Send and receive platform notifications from workflow code |
 | `sdk.ai` | Inline near-real-time Claude inference (complete / rewrite / moderate) |
+| `sdk.webhooks` | Validation primitives for inbound-webhook-triggered steps (HMAC verify) |
 
 ---
 
@@ -955,6 +956,61 @@ const plans = await sdk.billing.listPlans();
 //   created_at: number;
 //   updated_at: number;
 // }
+```
+
+### verifyStripeSignature(payload, signature)
+
+Verify a Stripe webhook signature against this tenant's stored webhook secret, returning the parsed,
+verified event. Use inside a webhook-triggered step (see [Webhooks](./WEBHOOKS.md)); throws on any
+failure so you can return a 4xx.
+
+```typescript
+// Inside a webhook-triggered step handler:
+const { _webhook } = JSON.parse(sanitisedInput);
+const rawBody = decodeB64(_webhook.bodyB64);          // exact bytes Stripe signed
+const sig = _webhook.headers['stripe-signature'];
+
+let event;
+try {
+  event = await sdk.billing.verifyStripeSignature(rawBody, sig);
+} catch {
+  return new Response('bad signature', { status: 400 });
+}
+// event: StripeEvent { id, type, data: { object }, created, livemode, api_version }
+```
+
+### ingestStripeEvent(payload, signature)
+
+Turnkey alternative to `verifyStripeSignature`: verify → dedup on `event.id` → update AIHF subscription
+records → write through to the payer entity's `payment_info` / `active_subscription`, all server-side.
+Returns the HTTP status to relay to Stripe. Requires the `payment.webhook.ingest` capability on the
+step's service account. This is what the built-in `aihf-payments` house workflow uses.
+
+```typescript
+const { _webhook } = JSON.parse(sanitisedInput);
+const rawBody = decodeB64(_webhook.bodyB64);
+const r = await sdk.billing.ingestStripeEvent(rawBody, _webhook.headers['stripe-signature'] || '');
+// r: { status, handled, duplicate, type, eventId }
+return new Response(JSON.stringify({ received: r.handled }), { status: r.status });
+```
+
+---
+
+## WebhookManager
+
+Validation primitives for inbound-webhook-triggered workflow steps. See the [Webhooks guide](./WEBHOOKS.md)
+for declaring a trigger (`workflow.yaml → spec.services.webhook`) and the request/response contract.
+
+### verifyHmac(payload, signature, secretName)
+
+Verify an HMAC-SHA256 signature (hex) over the raw body against a named per-tenant secret. Returns
+`boolean`. Use for non-Stripe providers (Stripe has `sdk.billing.verifyStripeSignature`).
+
+```typescript
+const { _webhook } = JSON.parse(sanitisedInput);
+const rawBody = decodeB64(_webhook.bodyB64);
+const ok = await sdk.webhooks.verifyHmac(rawBody, _webhook.headers['x-slack-signature'], 'slack');
+if (!ok) return new Response('bad signature', { status: 401 });
 ```
 
 ---
