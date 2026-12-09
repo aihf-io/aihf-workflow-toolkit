@@ -41,6 +41,7 @@ const VALID_MANAGER_NAMES = [
   'scanning',
   'notifications',
   'ai',
+  'webhooks',
 ] as const;
 
 // ---------------------------------------------------------------------------
@@ -129,9 +130,12 @@ const VALID_MANAGER_METHODS: Record<string, string[]> = {
   ],
   billing: [
     'createCheckoutSession',
+    'createOneTimeCheckout',
     'getSubscription',
     'createPortalSession',
     'listPlans',
+    'verifyStripeSignature',
+    'ingestStripeEvent',
   ],
   containers: [
     'launch',
@@ -165,6 +169,9 @@ const VALID_MANAGER_METHODS: Record<string, string[]> = {
     'complete',
     'rewrite',
     'moderate',
+  ],
+  webhooks: [
+    'verifyHmac',
   ],
 };
 

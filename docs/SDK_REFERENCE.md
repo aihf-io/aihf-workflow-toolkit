@@ -889,6 +889,26 @@ const checkout = await sdk.billing.createCheckoutSession({
 return Response.redirect(checkout.checkoutUrl, 302);
 ```
 
+### createOneTimeCheckout(options)
+
+Create an ad-hoc **one-time** Checkout session (Stripe `mode=payment`) for a discrete purchase — no plan
+or subscription. Pass `amount` (cents) for a single line, or explicit `lineItems` for a cart. On
+completion AIHF records a one-time transaction (no ongoing entitlement). See PAYMENTS.md → "One-time payments".
+
+```typescript
+const checkout = await sdk.billing.createOneTimeCheckout({
+  amount: 4999,
+  currency: 'aud',
+  description: 'CloudPrint order #1234',
+  metadata: { order_id: '1234' },
+  successUrl: 'https://cloudprint.io/thanks',
+  cancelUrl: 'https://cloudprint.io/cart'
+});
+// Returns: { checkoutUrl: string; sessionId: string }
+
+return Response.redirect(checkout.checkoutUrl, 302);
+```
+
 ### getSubscription(entityId?)
 
 Get the current subscription for an entity.

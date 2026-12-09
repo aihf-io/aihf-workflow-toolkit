@@ -680,6 +680,31 @@ declare module '@aihf/platform-sdk' {
       cancelUrl: string;
     }): Promise<{ checkoutUrl: string; sessionId: string }>;
 
+    /**
+     * Create an ad-hoc ONE-TIME checkout (Stripe mode=payment) for a discrete purchase whose amount you
+     * compute (e.g. a shopping-cart total). No plan/subscription — AIHF records a one-time transaction on
+     * completion (it grants no ongoing entitlement). Supply `amount` (in cents) for a single line, or pass
+     * explicit `lineItems` (inline price_data or existing prices) for a multi-item cart.
+     *
+     * @example
+     * const { checkoutUrl } = await sdk.billing.createOneTimeCheckout({
+     *   amount: 4999, currency: 'aud', description: 'CloudPrint order #1234',
+     *   metadata: { order_id: '1234' },
+     *   successUrl: 'https://cloudprint.io/thanks', cancelUrl: 'https://cloudprint.io/cart'
+     * });
+     */
+    createOneTimeCheckout(options: {
+      amount?: number;
+      currency: string;
+      description?: string;
+      entityId?: string;
+      customerEmail?: string;
+      lineItems?: Array<{ price?: string; price_data?: Record<string, any>; quantity: number }>;
+      metadata?: Record<string, string>;
+      successUrl: string;
+      cancelUrl: string;
+    }): Promise<{ checkoutUrl: string; sessionId: string }>;
+
     /** Get subscription for an entity */
     getSubscription(entityId?: string): Promise<AIHFSubscription | null>;
 

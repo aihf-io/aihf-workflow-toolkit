@@ -33,6 +33,21 @@ class BillingManager {
     cancelUrl: string;
   }): Promise<{ checkoutUrl: string; sessionId: string }>;
 
+  /** Ad-hoc ONE-TIME checkout (mode=payment) for a discrete purchase whose amount you compute
+   *  (e.g. a shopping-cart total). No plan/subscription; records a one-time transaction. See
+   *  "One-time payments" below. */
+  createOneTimeCheckout(options: {
+    amount?: number;              // cents (or pass explicit lineItems)
+    currency: string;
+    description?: string;
+    entityId?: string;            // payer (omit for anonymous cart checkout)
+    customerEmail?: string;
+    lineItems?: Array<{ price?: string; price_data?: Record<string, any>; quantity: number }>;
+    metadata?: Record<string, string>;
+    successUrl: string;
+    cancelUrl: string;
+  }): Promise<{ checkoutUrl: string; sessionId: string }>;
+
   /** Get subscription for an entity (defaults to current entity if omitted) */
   getSubscription(entityId?: string): Promise<AIHFSubscription | null>;
 
@@ -567,6 +582,37 @@ steps:
           - name: 'status'
             type: 'string'
 ```
+
+---
+
+## One-time payments
+
+Not everything is a subscription. A **one-time payment** is a discrete, non-recurring charge — you're
+buying *a thing*, once. There are two shapes:
+
+**1. Catalogued one-time item (fixed price).** Create a plan with `interval: 'one_time'` in Payment
+Management (admin), then check out against it like any plan — AIHF runs the checkout in Stripe
+`mode=payment` automatically. Good for a fixed discrete fee (e.g. "create a Remote Gateway = A$X each").
+
+**2. Ad-hoc charge (amount computed at checkout).** For a shopping cart whose total you compute, call
+`createOneTimeCheckout` — no catalogue plan needed:
+
+```typescript
+const { checkoutUrl } = await sdk.billing.createOneTimeCheckout({
+  amount: 4999,                  // cents; or pass explicit lineItems for a multi-item cart
+  currency: 'aud',
+  description: 'CloudPrint order #1234',
+  metadata: { order_id: '1234' },
+  successUrl: 'https://cloudprint.io/thanks',
+  cancelUrl: 'https://cloudprint.io/cart'
+});
+// redirect the shopper to checkoutUrl
+```
+
+A one-time payment **grants no ongoing entitlement** — on completion AIHF records a *transaction* (who,
+how much, your `metadata`, the Stripe payment_intent), nothing more. Fulfilment (shipping the goods,
+provisioning the thing) belongs to you. The turnkey `ingestStripeEvent` records these transactions for
+you from `checkout.session.completed` (mode=payment) and `payment_intent.succeeded`.
 
 ---
 
