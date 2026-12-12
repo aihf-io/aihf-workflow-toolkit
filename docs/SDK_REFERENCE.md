@@ -937,6 +937,29 @@ const subscription = await sdk.billing.getSubscription();
 // }
 ```
 
+### getSubscriptionFeatures(entityId?)
+
+Get the plan features the entity is currently entitled to — the **current** plan's feature list
+(re-read live, so plan edits propagate), or `[]` when the entity has no active/trialing subscription.
+Lets workflow code adapt to the user's plan (free / beta / paid / premium) without hard-coding ids.
+
+```typescript
+const features = await sdk.billing.getSubscriptionFeatures(initiator.entity_id);
+// Returns: string[]  (e.g. ['advanced_export', 'priority_support'])
+```
+
+### hasFeature(feature, entityId?)
+
+Convenience check: `true` only when the entity has an entitled subscription whose current plan lists
+`feature` (exact match). Treat feature values as stable keys.
+
+```typescript
+if (await sdk.billing.hasFeature('advanced_export', initiator.entity_id)) {
+  // premium-only path
+}
+// Returns: boolean
+```
+
 ### createPortalSession(returnUrl)
 
 Create a Stripe Customer Portal session for subscription management.

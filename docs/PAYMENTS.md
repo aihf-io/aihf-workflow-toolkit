@@ -51,6 +51,13 @@ class BillingManager {
   /** Get subscription for an entity (defaults to current entity if omitted) */
   getSubscription(entityId?: string): Promise<AIHFSubscription | null>;
 
+  /** Features the entity is currently entitled to (the CURRENT plan's features, re-read live; [] when
+   *  the entity has no active/trialing subscription). Use to adapt behaviour to the user's plan. */
+  getSubscriptionFeatures(entityId?: string): Promise<string[]>;
+
+  /** True if the entity has an entitled subscription whose current plan lists `feature` (exact match). */
+  hasFeature(feature: string, entityId?: string): Promise<boolean>;
+
   /** Create a Stripe customer portal session */
   createPortalSession(returnUrl: string): Promise<string>;
 
@@ -229,6 +236,35 @@ export async function invokedByAIHF(sdk: AIHFPlatform, ...args): Promise<Respons
   }));
 }
 ```
+
+### Feature gating by plan
+
+Differentiate plans (free / beta / paid / premium) by the **features** you list on each plan in
+`admin.aihf.io → Payment Management → Subscription Plans`, then let workflow code adapt to the user's
+plan without hard-coding plan ids. `getSubscriptionFeatures()` returns the entity's **current** plan
+features (re-read live — editing a plan's features propagates to its subscribers immediately), or `[]`
+when the entity has no entitled (active/trialing) subscription (the "free = no features" case).
+
+```typescript
+export async function invokedByAIHF(sdk: AIHFPlatform, ...args): Promise<Response | null> {
+  const initiator = await sdk.entities.getCurrentEntity();
+
+  // All features for this user's plan
+  const features = await sdk.billing.getSubscriptionFeatures(initiator.entity_id);
+
+  // Or gate on a single capability
+  if (await sdk.billing.hasFeature('advanced_export', initiator.entity_id)) {
+    // ...premium-only path
+  }
+
+  return new Response(JSON.stringify({ features }));
+}
+```
+
+> **Treat feature values as stable keys**, not display prose — e.g. `advanced_export`, `priority_support`.
+> `hasFeature` matches exactly, so whatever you type on the plan is what code checks. Map keys → human
+> labels in your pricing page / UI. `getSubscription().plan.features` also exists, but it's the snapshot
+> captured at purchase; prefer `getSubscriptionFeatures()` so later plan edits are reflected.
 
 ### Subscription Status Types
 

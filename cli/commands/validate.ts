@@ -132,6 +132,8 @@ const VALID_MANAGER_METHODS: Record<string, string[]> = {
     'createCheckoutSession',
     'createOneTimeCheckout',
     'getSubscription',
+    'getSubscriptionFeatures',
+    'hasFeature',
     'createPortalSession',
     'listPlans',
     'verifyStripeSignature',

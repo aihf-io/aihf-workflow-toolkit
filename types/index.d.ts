@@ -708,6 +708,13 @@ declare module '@aihf/platform-sdk' {
     /** Get subscription for an entity */
     getSubscription(entityId?: string): Promise<AIHFSubscription | null>;
 
+    /** Get the plan features an entity is currently entitled to (live plan features; [] if not on an
+     *  active/trialing subscription). Lets workflow code adapt to the user's plan without hard-coding ids. */
+    getSubscriptionFeatures(entityId?: string): Promise<string[]>;
+
+    /** True if the entity has an entitled subscription whose current plan lists `feature` (exact match). */
+    hasFeature(feature: string, entityId?: string): Promise<boolean>;
+
     /** Create a Stripe customer portal session */
     createPortalSession(returnUrl: string): Promise<string>;
 
