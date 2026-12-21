@@ -171,6 +171,38 @@ spec:
 > BEFORE any workflow code runs. Your step handler OWNS payload validation — use
 > `sdk.billing.verifyStripeSignature` or `sdk.webhooks.verifyHmac`. See [Webhooks](./WEBHOOKS.md).
 
+#### Spec: Services → Inbound Email Mailboxes
+
+Declare the mailboxes a workflow takes mail on. Like a webhook trigger, a declaration is registered
+when the workflow is deployed. It is **not an address**: an admin binds one or more real addresses
+to it on the Mailboxes tab in admin.aihf.io, and mail to an address that is not bound is rejected.
+Steps read the mail with the `sdk.emails` inbox calls (see [SDK Reference](./SDK_REFERENCE.md)).
+
+```yaml
+spec:
+  services:
+    email:
+      mailboxes:
+        - id: "school-mail"                       # stable id within the workflow
+          initiate_step: "find-inbound-messages"  # a worker-initiate step in this workflow
+          entity_binding: "sender"                # none | sender | address (default: none)
+          label: "School emails"                  # shown to admins and in the notification
+          policy:                                 # optional defaults; an admin may tighten them
+            max_attachments: 10
+            unknown_sender: "flag"                # accept | flag | reject
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `mailboxes[].id` | string | Yes | Letters, digits, `_` and `-`; unique within the workflow |
+| `mailboxes[].initiate_step` | string | Yes | `id` of a `worker-initiate` step that processes the mail |
+| `mailboxes[].entity_binding` | string | No | `none`: shared mailbox, belongs to the workflow. `sender`: belongs to the entity whose username is the DMARC-passed sender. `address`: each bound address belongs to one entity, chosen by the admin |
+| `mailboxes[].label` | string | No | Display name |
+| `mailboxes[].policy` | object | No | `max_message_bytes`, `max_attachments`, `allowed_types[]`, `require_dmarc_pass`, `unknown_sender`, `trusted_senders[]`, `rate_limit_per_hour`, `store_html` |
+
+> A declaration whose `initiate_step` is missing or is not a `worker-initiate` step is skipped at
+> deploy. When no new mail is waiting, the campaign does not create a task for that step.
+
 ### Spec: Groups
 
 Define authorization groups for step permissions. Each group has an `id`, `name`, `description`, `domain`, `role_match`, and `type`:

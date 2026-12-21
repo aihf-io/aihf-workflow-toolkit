@@ -160,6 +160,26 @@ const task = await sdk.tasks.getTask(taskId);
 // task contains the task record from the platform
 ```
 
+### Task Lifecycle Controls
+
+Self-service controls for a user's own tasks. Let a user list their active tasks, start a
+fresh one, cancel an in-progress task, or inspect which lifecycle actions are available on
+the current step:
+
+```typescript
+// The current entity's active tasks for this workflow context, newest first
+const active = await sdk.tasks.listActiveTasks();
+
+// Start a new task (abandons the oldest at the active-task limit, or a specific one)
+const started = await sdk.tasks.startNewTask('onboarding', 1, { abandonTaskId: 'task_old123' });
+
+// Cancel one of the entity's own tasks (runs on_cancel / honours cancellable steps)
+await sdk.tasks.cancelTask(taskId, 'changed my mind');
+
+// Read-only: what the lifecycle menu would show on this step right now
+const actions = await sdk.tasks.getLifecycleActions('onboarding', 1, taskId);
+```
+
 ### Step Routing
 
 Step navigation is defined declaratively in `workflow.yaml` conditions, not imperatively in code. The platform routes tasks to the next step based on:

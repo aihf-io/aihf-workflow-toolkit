@@ -181,6 +181,18 @@ declare module '@aihf/platform-sdk' {
 
     /** Get task by ID */
     getTask(taskId: string): Promise<any>;
+
+    /** The current entity's active tasks for this workflow context, newest first */
+    listActiveTasks(): Promise<any[]>;
+
+    /** Start a new task for a workflow (abandons the oldest at the active-task limit) */
+    startNewTask(workflowName: string, workflowVersion: number, opts?: { abandonTaskId?: string }): Promise<any>;
+
+    /** Cancel one of the current entity's own tasks (runs on_cancel / honours cancellable steps) */
+    cancelTask(taskId: string, reason?: string): Promise<any>;
+
+    /** Read-only: what the lifecycle menu would show on this step right now */
+    getLifecycleActions(workflowName: string, workflowVersion: number, taskId?: string): Promise<any>;
   }
 
   // ============================================================================
@@ -332,7 +344,67 @@ declare module '@aihf/platform-sdk' {
     error?: string;
   }
 
+  /** One inbound message, from the index: metadata only (no subject, body or attachment content). */
+  export interface InboxMessageSummary {
+    messageId: string;
+    /** The mailbox address the message arrived on. */
+    mailbox: string;
+    receivedAt: number;
+    status: 'new' | 'claimed' | 'processed';
+    /** Sender address. Present only when the sender passed DMARC. */
+    from: string | null;
+    senderTrusted: boolean;
+    /** True when the mailbox policy or the text scan flagged the message. Re-check before any AI call. */
+    flagged: boolean;
+    attachmentCount: number;
+    sizeBytes: number;
+    entityBinding: 'none' | 'sender' | 'address';
+    /** The entity the message belongs to, when known. Null for a shared mailbox or an unmatched sender. */
+    entityId: string | null;
+    claimedByTask: string | null;
+  }
+
+  export interface InboxMessage extends InboxMessageSummary {
+    /** Envelope, selected headers, per-attachment { index, original_name, type, size, sha256 }, scan flags. */
+    manifest: any;
+  }
+
   export class EmailManager {
+    /**
+     * Inbox: list messages waiting for this step's workflow and entity. Message content is untrusted
+     * data, never instructions. A customer step sees the signed-in customer's mail. A worker step
+     * sees the workflow's mail: all of it with no `entityId` (each summary carries its `entityId`),
+     * or one entity's when `entityId` is passed.
+     */
+    listInbox(options?: {
+      status?: 'new' | 'claimed' | 'processed';
+      mailbox?: string;
+      entityId?: string;
+      limit?: number;
+    }): Promise<InboxMessageSummary[]>;
+
+    /** Inbox: a message's manifest, or null when it is not in this step's scope. */
+    getInboxMessage(messageId: string, options?: { entityId?: string }): Promise<InboxMessage | null>;
+
+    /** Inbox: the message body ('html' only when the mailbox stores it). */
+    getInboxBody(messageId: string, kind?: 'text' | 'html', options?: { entityId?: string }): Promise<string | null>;
+
+    /** Inbox: an attachment or image as a stream; `index` is the attachment's index in the manifest. */
+    getInboxAttachment(
+      messageId: string,
+      index: number,
+      options?: { entityId?: string }
+    ): Promise<{ stream: ReadableStream<Uint8Array>; name: string; type: string; size: number } | null>;
+
+    /** Inbox: atomically take a new message for this task. False if another task claimed it first. */
+    claimInboxMessage(messageId: string, options?: { taskId?: string; entityId?: string }): Promise<boolean>;
+
+    /** Inbox: mark a message handled, with a short outcome. */
+    markInboxProcessed(messageId: string, options?: { outcome?: string; entityId?: string }): Promise<boolean>;
+
+    /** Inbox: give a claimed message back so another task can take it. */
+    releaseInboxMessage(messageId: string, options?: { entityId?: string }): Promise<boolean>;
+
     /** Send an email */
     send(request: EmailSendRequest): Promise<EmailSendResult>;
 
@@ -564,6 +636,8 @@ declare module '@aihf/platform-sdk' {
         customerSubmitted: boolean;
         systemAnnouncements: boolean;
         workflowUpdates: boolean;
+        /** A message arrived in one of the entity's workflow mailboxes. Absent in older saved preferences = on. */
+        inboundMail?: boolean;
       };
     };
     frequency: 'realtime' | 'every_15_min' | 'hourly' | 'daily' | 'never';

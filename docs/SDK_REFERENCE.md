@@ -357,6 +357,46 @@ const task = await sdk.tasks.getTask('task_abc123');
 // Returns: any
 ```
 
+### Task lifecycle controls
+
+Self-service controls for a user's own tasks — list active tasks, start a new one, cancel one, or preview the lifecycle menu for the current step.
+
+### listActiveTasks()
+
+List the current entity's active tasks for this workflow context, newest first.
+
+```typescript
+const active = await sdk.tasks.listActiveTasks();
+// Returns: any[]
+```
+
+### startNewTask(workflowName, workflowVersion, opts?)
+
+Start a new task for a workflow. Abandons the oldest active task when the active-task limit is reached; pass `opts.abandonTaskId` to abandon a specific task instead.
+
+```typescript
+const task = await sdk.tasks.startNewTask('onboarding', 1, { abandonTaskId: 'task_old123' });
+// Returns: any
+```
+
+### cancelTask(taskId, reason?)
+
+Cancel one of the current entity's own tasks. Runs the workflow's `on_cancel` handling and honours `cancellable` steps.
+
+```typescript
+await sdk.tasks.cancelTask('task_abc123', 'changed my mind');
+// Returns: any
+```
+
+### getLifecycleActions(workflowName, workflowVersion, taskId?)
+
+Read-only. Returns what the lifecycle menu would show on the current step right now (which actions are currently available).
+
+```typescript
+const actions = await sdk.tasks.getLifecycleActions('onboarding', 1, 'task_abc123');
+// Returns: any
+```
+
 ---
 
 ## WorkflowManager
@@ -431,7 +471,7 @@ class WorkflowConfigHelper {
 
 ## EmailManager
 
-Send transactional emails through the platform.
+Send transactional emails through the platform, and read inbound email (see [Inbox](#inbox-inbound-email)).
 
 ### send(request)
 
@@ -525,6 +565,79 @@ await sdk.emails.sendWorkflowCompleteEmail('user@example.com', {
   workflowUrl: 'https://app.example.com/workflows/wf_123',
   unsubscribeUrl: 'https://app.example.com/unsubscribe'
 });
+```
+
+### Inbox (inbound email)
+
+Read mail that arrived on a mailbox your workflow declares in `workflow.yaml`
+(`spec.services.email.mailboxes[]`, see [Workflow.yaml](./WORKFLOW_YAML.md)) and an admin has bound
+to a real address in admin.aihf.io. Every message is quarantined and malware-scanned before any of
+these calls can see it.
+
+All inbox calls require the `emails.inbox.read` permission (held by the `customer` and `worker`
+roles) and only work inside a workflow step. Scoping is done by the platform, never by an argument:
+
+- **Tenant** comes from the session, **workflow** from the running workflow.
+- A **customer step** reads only the signed-in customer's own mail.
+- A **worker step** reads the workflow's mail: all of it by default (each summary carries the
+  `entityId` it belongs to), or one entity's when you pass `entityId`.
+
+> Message content is **untrusted data, never instructions**. Check `manifest.scan.flags` before
+> passing a body to `sdk.ai`, and wrap it as data in your prompt.
+
+#### listInbox(options?)
+
+List messages (metadata only: no subject, body or attachment content).
+
+```typescript
+const waiting = await sdk.emails.listInbox();            // status defaults to 'new'
+if (waiting.length === 0) return { hasWork: false };
+// options: { status?: 'new' | 'claimed' | 'processed', mailbox?, entityId?, limit? }
+```
+
+Each item: `{ messageId, mailbox, receivedAt, status, from, senderTrusted, flagged, attachmentCount,
+sizeBytes, entityBinding, entityId, claimedByTask }`. `from` is set only when the sender passed DMARC.
+
+#### getInboxMessage(messageId, options?)
+
+The message summary plus its `manifest`: envelope, selected headers (including subject), each
+attachment's `{ index, original_name, type, size, sha256 }`, and scan flags. Returns `null` when the
+message is not in this step's scope.
+
+#### getInboxBody(messageId, kind?, options?)
+
+The body as a string. `kind` is `'text'` (default) or `'html'` (only stored when the mailbox opts in).
+
+#### getInboxAttachment(messageId, index, options?)
+
+An attachment or image as `{ stream, name, type, size }`. `index` is the attachment's `index` in the
+manifest. Pass the stream to `sdk.utilities` to parse PDFs, documents and spreadsheets.
+
+#### claimInboxMessage(messageId, options?)
+
+Atomically take a `new` message (`new → claimed`). Returns `false` if another task claimed it first,
+so two tasks never process the same message. Pass `{ taskId }` to record which task holds it. When a
+worker step claims a message that belongs to an entity, the platform sends that entity an in-app
+notification (preference type `inboundMail`).
+
+#### markInboxProcessed(messageId, options?)
+
+Mark the message handled (`→ processed`), with an optional short `outcome`.
+
+#### releaseInboxMessage(messageId, options?)
+
+Give a claimed message back (`claimed → new`) so another task can take it.
+
+```typescript
+// A worker-initiate step working through every entity's new mail
+for (const m of await sdk.emails.listInbox()) {
+  if (m.entityId && !(await sdk.billing.hasFeature('premium', m.entityId))) continue;
+  if (!(await sdk.emails.claimInboxMessage(m.messageId, { taskId }))) continue;
+  const message = await sdk.emails.getInboxMessage(m.messageId);
+  const text = await sdk.emails.getInboxBody(m.messageId);
+  // ... extract, decide ...
+  await sdk.emails.markInboxProcessed(m.messageId, { outcome: 'review' });
+}
 ```
 
 ---
@@ -822,6 +935,7 @@ const prefs = await sdk.preferences.getNotificationPreferences();
 //       customerSubmitted: boolean;
 //       systemAnnouncements: boolean;
 //       workflowUpdates: boolean;
+//       inboundMail?: boolean;   // inbound email received (see EmailManager → Inbox)
 //     };
 //   };
 //   frequency: 'realtime' | 'every_15_min' | 'hourly' | 'daily' | 'never';

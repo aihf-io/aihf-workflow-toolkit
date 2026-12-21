@@ -145,7 +145,7 @@ infrastructure. Your only deployment action is uploading the ZIP to admin.aihf.i
 | `sdk.database` | Tenant-scoped D1 SQL database |
 | `sdk.tasks` | Workflow task lifecycle (create, update, complete) |
 | `sdk.files` | File upload/download via platform storage |
-| `sdk.emails` | Send transactional emails via platform templates |
+| `sdk.emails` | Send transactional emails via platform templates; read inbound email (inbox) |
 | `sdk.billing` | Stripe subscription and payment management |
 | `sdk.credentials` | Secure credential storage per entity |
 | `sdk.preferences` | Entity-level preference storage |
