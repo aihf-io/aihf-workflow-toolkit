@@ -27,7 +27,7 @@
     "chalk": "^5.0.0",
     "commander": "^11.0.0",
     "fs-extra": "^11.0.0",
-    "glob": "^10.0.0",
+    "glob": "^15.0.9",
     "js-yaml": "^4.2.0"
   },
   "devDependencies": {
@@ -62,6 +62,6 @@
   },
   "homepage": "https://github.com/aihf-io/aihf-workflow-toolkit#readme",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.0.0"
   }
 }
