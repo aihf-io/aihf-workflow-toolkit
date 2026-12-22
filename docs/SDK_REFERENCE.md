@@ -628,6 +628,27 @@ Mark the message handled (`→ processed`), with an optional short `outcome`.
 
 Give a claimed message back (`claimed → new`) so another task can take it.
 
+#### getMyMailbox()
+
+The signed-in entity's own address on this workflow's mailbox that declares `self_register: true`.
+Returns `{ address, canRegister, domain, suggestedLocalPart }`. `address` is `null` until the entity
+registers one. `suggestedLocalPart` is the name from their profile email when that email is on the
+tenant's inbound domain; it is only a suggestion and is registered like any other name.
+
+#### registerMyMailbox(localPart)
+
+Register the signed-in entity's own address, `localPart@` the tenant's inbound domain. Always for the
+signed-in entity; there is no entity argument. One address per entity. Throws with a plain message
+when the name is not 3 to 32 of `a-z 0-9 . _ -`, is reserved (`admin`, `support`, `postmaster` and
+similar), or has ever been held by anyone. An admin can revoke an address in admin.aihf.io.
+
+```typescript
+const mine = await sdk.emails.getMyMailbox();
+if (!mine.address && mine.canRegister) {
+  const { address } = await sdk.emails.registerMyMailbox(chosenName);
+}
+```
+
 ```typescript
 // A worker-initiate step working through every entity's new mail
 for (const m of await sdk.emails.listInbox()) {

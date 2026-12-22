@@ -405,6 +405,19 @@ declare module '@aihf/platform-sdk' {
     /** Inbox: give a claimed message back so another task can take it. */
     releaseInboxMessage(messageId: string, options?: { entityId?: string }): Promise<boolean>;
 
+    /**
+     * Inbox: the signed-in entity's own address on this workflow's `self_register: true` mailbox.
+     * `address` is null until they register one; `canRegister` says whether they may, on `domain`.
+     * `suggestedLocalPart` is the name from their profile email when it is on that domain.
+     */
+    getMyMailbox(): Promise<{ address: string | null; canRegister: boolean; domain: string | null; suggestedLocalPart: string | null }>;
+
+    /**
+     * Inbox: register the signed-in entity's own address, `localPart@` the tenant's inbound domain.
+     * One per entity. Throws with a plain message when the name is invalid, reserved or taken.
+     */
+    registerMyMailbox(localPart: string): Promise<{ address: string }>;
+
     /** Send an email */
     send(request: EmailSendRequest): Promise<EmailSendResult>;
 

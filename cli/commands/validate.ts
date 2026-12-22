@@ -90,6 +90,8 @@ const VALID_MANAGER_METHODS: Record<string, string[]> = {
     'claimInboxMessage',
     'markInboxProcessed',
     'releaseInboxMessage',
+    'getMyMailbox',
+    'registerMyMailbox',
     'sendPasswordReset',
     'sendEmailVerification',
     'sendWelcomeEmail',

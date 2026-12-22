@@ -198,6 +198,7 @@ spec:
 | `mailboxes[].initiate_step` | string | Yes | `id` of a `worker-initiate` step that processes the mail |
 | `mailboxes[].entity_binding` | string | No | `none`: shared mailbox, belongs to the workflow. `sender`: belongs to the entity whose username is the DMARC-passed sender. `address`: each bound address belongs to one entity, chosen by the admin |
 | `mailboxes[].label` | string | No | Display name |
+| `mailboxes[].self_register` | boolean | No | Only with `entity_binding: address`. `true` lets a signed-in entity register its own address from a workflow step with `sdk.emails.registerMyMailbox`; otherwise only an admin can bind addresses |
 | `mailboxes[].policy` | object | No | `max_message_bytes`, `max_attachments`, `allowed_types[]`, `require_dmarc_pass`, `unknown_sender`, `trusted_senders[]`, `rate_limit_per_hour`, `store_html` |
 
 > A declaration whose `initiate_step` is missing or is not a `worker-initiate` step is skipped at
