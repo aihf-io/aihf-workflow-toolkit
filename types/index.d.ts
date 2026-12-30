@@ -41,10 +41,10 @@ declare module '@aihf/platform-sdk' {
     getSelfEntityGroups(): Promise<AIHFGroup[]>;
 
     /** Get raw KV sync payload for a remote gateway. Requires 'kv.remote-sync' permission. */
-    getRemoteKVSyncPayload(gatewayId: string): Promise<RemoteSyncPayload>;
+    getRemoteKVSyncPayload(gatewayId: string, client?: SyncClientInfo): Promise<RemoteSyncPayload>;
 
     /** Acknowledge commands executed by a remote gateway. Requires 'kv.remote-sync' permission. */
-    acknowledgeRemoteCommands(gatewayId: string, commandIds: string[]): Promise<void>;
+    acknowledgeRemoteCommands(gatewayId: string, commandIds: string[], results?: CommandAcknowledgement[]): Promise<void>;
   }
 
   // ============================================================================
@@ -1253,13 +1253,18 @@ declare module '@aihf/platform-sdk' {
 
   /** Valid command types for remote gateway operations */
   export type OperationalCommandType =
-    | 'db_assign'
-    | 'db_unassign'
     | 'task_archive'
     | 'workflow_disable'
+    | 'workflow_delete'
     | 'entity_suspend'
+    | 'identity_delete'
     | 'session_revoke'
-    | 'config_update';
+    | 'config_update'
+    | 'reconcile'
+    | 'provision_ai_worker_lite';
+
+  /** once: delivered until acknowledged. every_sync: delivered on every sync until cancelled. */
+  export type CommandKind = 'once' | 'every_sync';
 
   /** Operational command to execute on remote gateway */
   export interface OperationalCommand {
@@ -1268,6 +1273,22 @@ declare module '@aihf/platform-sdk' {
     payload: Record<string, unknown>;
     created_at: number;
     expires_at?: number;
+    /** Absent = 'once'. */
+    kind?: CommandKind;
+  }
+
+  /** What a remote gateway reports about itself when it pulls. */
+  export interface SyncClientInfo {
+    protocol_version?: number;
+    supported_commands?: string[];
+  }
+
+  /** Per-command outcome reported by a remote gateway. */
+  export interface CommandAcknowledgement {
+    command_id: string;
+    success: boolean;
+    error?: string;
+    executed_at?: number;
   }
 
   /**
@@ -1283,7 +1304,10 @@ declare module '@aihf/platform-sdk' {
     config_keys: SyncKeyValue[];
     notification_keys: SyncKeyValue[];
     credential_keys?: SyncKeyValue[];
+    workflow_r2_assets_compressed?: string;
     commands: OperationalCommand[];
+    /** Protocol version core is speaking. */
+    protocol_version?: number;
   }
 
   // ============================================================================
